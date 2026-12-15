@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Flag {
+  id          String       @id @default(uuid())
+  key         String       @unique
+  name        String
+  description String       @default("")
+  type        FlagType     @default(BOOLEAN)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  AuditEvent  AuditEvent[]
+  configs     FlagConfig[]
+
+  @@index([createdAt])
+}
+
+model FlagConfig {
+  id            String      @id @default(uuid())
+  flagId        String
+  environmentId String
+  isEnabled     Boolean     @default(false)
+  rolloutPct    Int         @default(0)
+  environment   Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+  flag          Flag        @relation(fields: [flagId], references: [id], onDelete: Cascade)
+  overrides     Override[]
+  rules         Rule[]
+
+  @@unique([flagId, environmentId])
+  @@index([environmentId])
+  @@index([flagId])
+}
+
+model Rule {
+  id           String       @id @default(uuid())
+  flagConfigId String
+  attribute    String
+  operator     RuleOperator
+  value        String
+  flagConfig   FlagConfig   @relation(fields: [flagConfigId], references: [id], onDelete: Cascade)
+
+  @@index([flagConfigId])
+}
+
+model Override {
+  id           String     @id @default(uuid())
+  flagConfigId String
+  identifier   String
+  variant      String
+  flagConfig   FlagConfig @relation(fields: [flagConfigId], references: [id], onDelete: Cascade)
+
+  @@unique([flagConfigId, identifier])
+  @@index([flagConfigId])
+}
+
+model AuditEvent {
+  id         String      @id @default(uuid())
+  flagId     String?
+  actorEmail String
+  action     AuditAction
+  diffJson   Json
+  timestamp  DateTime    @default(now())
+  Flag       Flag?       @relation(fields: [flagId], references: [id])
+
+  @@index([flagId, timestamp])
+  @@index([timestamp])
+}
+
+model Environment {
+  id      String       @id @default(uuid())
+  name    String       @unique
+  configs FlagConfig[]
+}
+
+enum FlagType {
+  BOOLEAN
+  MULTIVARIATE
+}
+
+enum RuleOperator {
+  EQUALS
+  CONTAINS
+  IN
+}
+
+enum AuditAction {
+  FLAG_CREATED
+  FLAG_UPDATED
+  FLAG_DELETED
+  CONFIG_UPDATED
+  FLAG_TOGGLED
+  RULE_CREATED
+  RULE_UPDATED
+  RULE_DELETED
+  OVERRIDE_CREATED
+  OVERRIDE_DELETED
+}
